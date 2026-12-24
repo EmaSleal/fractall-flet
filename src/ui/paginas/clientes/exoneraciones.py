@@ -56,7 +56,7 @@ def _fila_exoneracion(
                         ),
                         ft.Text(
                             f"{ex.porcentaje_exoneracion}% · Vence: "
-                            f"{formato.formatear_fecha(ex.fecha_vencimiento)}",
+                            f"{formato.formatear_fecha_calendario(ex.fecha_vencimiento) if ex.fecha_vencimiento else 'Sin vencimiento'}",
                             theme_style=ft.TextThemeStyle.BODY_SMALL,
                             color=tokens.GRAFITO,
                         ),

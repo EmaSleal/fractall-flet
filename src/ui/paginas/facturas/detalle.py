@@ -205,14 +205,14 @@ def vista_facturas_detalle(page: ft.Page) -> ft.View:
                                 theme_style=ft.TextThemeStyle.BODY_SMALL,
                             ),
                             ft.Text(
-                                f"Emitida: {formato.formatear_fecha(factura.fecha_emision)}",
+                                f"Emitida: {formato.formatear_instante(factura.fecha_emision)}",
                                 theme_style=ft.TextThemeStyle.BODY_SMALL,
                             ),
                         ]
                         + (
                             [
                                 ft.Text(
-                                    f"Respondida: {formato.formatear_fecha(factura.fecha_respuesta)}",
+                                    f"Respondida: {formato.formatear_instante(factura.fecha_respuesta)}",
                                     theme_style=ft.TextThemeStyle.BODY_SMALL,
                                 )
                             ]

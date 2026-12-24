@@ -43,7 +43,7 @@ def construir_formulario_producto(
     if p and p.cabys_validado_en:
         controles_cabys.append(
             ft.Text(
-                f"Validado el {formato.formatear_fecha(p.cabys_validado_en)}",
+                f"Validado el {formato.formatear_fecha_instante(p.cabys_validado_en)}",
                 theme_style=ft.TextThemeStyle.BODY_SMALL,
                 color=tokens.GRAFITO,
             )

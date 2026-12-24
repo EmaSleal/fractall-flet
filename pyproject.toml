@@ -12,6 +12,7 @@ dependencies = [
     "flet-secure-storage>=0.86.5",
     "httpx>=0.28.1",
     "python-dotenv>=1.2.2",
+    "tzdata>=2026.3",
 ]
 
 [dependency-groups]

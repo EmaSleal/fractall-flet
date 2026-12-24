@@ -45,7 +45,7 @@ def _fila_factura(factura: FacturaResumen, page: ft.Page) -> ft.Container:
                         ),
                         ft.Text(
                             f"{formato.formatear_moneda(factura.total, factura.moneda)} · "
-                            f"{formato.formatear_fecha(factura.fecha_emision)}",
+                            f"{formato.formatear_fecha_calendario(factura.fecha_emision)}",
                             theme_style=ft.TextThemeStyle.BODY_SMALL,
                             font_family=tokens.FUENTE_MONO,
                             color=tokens.GRAFITO,

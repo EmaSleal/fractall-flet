@@ -15,11 +15,11 @@ from api.facturas import (
     descargar_xml_factura,
     descargar_xml_respuesta,
     obtener_factura,
-    reenviar_factura,
 )
 from api.perfil import PerfilUsuario, obtener_perfil
 from api.permisos import FACTURA_ANULAR, FACTURA_CREAR, FACTURA_REENVIAR, tiene_permiso
 from diseno import tokens
+from ui.componentes.bloque_estado_hacienda import construir_bloque_estado, construir_boton_reenviar
 from ui.componentes.sello_estado import construir_sello_estado
 from ui.componentes.shell_protegido import construir_vista_protegida
 
@@ -27,21 +27,6 @@ from ui.componentes.shell_protegido import construir_vista_protegida
 def _puede_reenviar(factura: FacturaDetalle) -> bool:
     # El backend calcula `reenviable` (ADR-055/056); el cliente no replica la regla.
     return factura.reenviable
-
-
-MENSAJE_ERROR_SIN_DETALLE = (
-    "El reenvío no se completó y la factura sigue en error. Intente de nuevo más tarde."
-)
-
-
-def mensajes_tras_reenvio(resultado) -> tuple[Optional[str], Optional[str]]:
-    """Devuelve (texto_error, texto_info) para mostrar tras un reenvío."""
-    if isinstance(resultado, ApiFallo):
-        return resultado.error.mensaje, None
-    factura = resultado.datos
-    if factura is not None and factura.estado == "ERROR":
-        return None, factura.mensaje_respuesta or MENSAJE_ERROR_SIN_DETALLE
-    return None, None
 
 
 def _puede_emitir_nota_credito_o_debito(factura: FacturaDetalle) -> bool:
@@ -56,42 +41,41 @@ def vista_facturas_detalle(page: ft.Page) -> ft.View:
 
     texto_estado = ft.Text("Cargando...", theme_style=ft.TextThemeStyle.BODY_SMALL)
     texto_error = ft.Text(value="", color=tokens.ESTADO_RECHAZADO, visible=False)
-    texto_info = ft.Text(value="", color=tokens.ESTADO_ERROR_COMUNICACION, visible=False)
     contenedor_encabezado = ft.Column(visible=False)
     contenedor_contenido = ft.Column(visible=False, spacing=20)
 
     selector_archivo = ft.FilePicker()
     portapapeles = ft.Clipboard()
 
-    async def cargar() -> None:
+    def mostrar_error(texto: Optional[str]) -> None:
+        texto_error.value = texto or ""
+        texto_error.visible = bool(texto)
+        page.update()
+
+    async def cargar() -> bool:
+        """True si la vista quedó armada con la factura."""
         if not id_factura:
             texto_estado.visible = False
-            texto_error.value = "Factura no especificada."
-            texto_error.visible = True
-            page.update()
-            return
+            mostrar_error("Factura no especificada.")
+            return False
 
         try:
             resultado_factura = await obtener_factura(id_factura)
             resultado_perfil = await obtener_perfil()
         except SesionExpirada:
             page.navigate(rutas.LOGIN)
-            return
+            return False
 
         texto_estado.visible = False
 
         if isinstance(resultado_factura, ApiFallo):
-            texto_error.value = resultado_factura.error.mensaje
-            texto_error.visible = True
-            page.update()
-            return
+            mostrar_error(resultado_factura.error.mensaje)
+            return False
 
         factura = resultado_factura.datos
         if factura is None:
-            texto_error.value = "Factura no encontrada."
-            texto_error.visible = True
-            page.update()
-            return
+            mostrar_error("Factura no encontrada.")
+            return False
 
         perfil = None if isinstance(resultado_perfil, ApiFallo) else resultado_perfil.datos
         _armar_contenido(factura, perfil)
@@ -103,6 +87,7 @@ def vista_facturas_detalle(page: ft.Page) -> ft.View:
         )
         if factura_final is not None:
             _armar_contenido(factura_final, perfil)
+        return True
 
     def _armar_contenido(factura: FacturaDetalle, perfil: Optional[PerfilUsuario]) -> None:
         tiene_permiso_reenviar = tiene_permiso(perfil, FACTURA_REENVIAR)
@@ -139,39 +124,9 @@ def vista_facturas_detalle(page: ft.Page) -> ft.View:
 
         bloques: list[ft.Control] = []
 
-        es_error_comunicacion = factura.ultimo_resultado_consulta == "ERROR_COMUNICACION"
-        es_rechazado = factura.estado == "RECHAZADO"
-        es_error = factura.estado == "ERROR"
-        if es_error_comunicacion or es_rechazado or es_error:
-            controles_aviso = []
-            if factura.codigo_respuesta:
-                controles_aviso.append(
-                    ft.Text(
-                        f"Código: {factura.codigo_respuesta}",
-                        theme_style=ft.TextThemeStyle.BODY_SMALL,
-                        font_family=tokens.FUENTE_MONO,
-                    )
-                )
-            if factura.mensaje_respuesta:
-                controles_aviso.append(
-                    ft.Text(factura.mensaje_respuesta, theme_style=ft.TextThemeStyle.BODY_MEDIUM)
-                )
-            if tiene_permiso_reenviar and _puede_reenviar(factura):
-                controles_aviso.append(
-                    ft.Text(
-                        "Use el botón Reenviar factura para intentar de nuevo.",
-                        theme_style=ft.TextThemeStyle.BODY_SMALL,
-                        color=tokens.GRAFITO,
-                    )
-                )
-            bloques.append(
-                ft.Container(
-                    padding=16,
-                    border=ft.Border.all(1, tokens.ESTADO_RECHAZADO),
-                    border_radius=tokens.RADIO_LG,
-                    content=ft.Column(spacing=4, controls=controles_aviso),
-                )
-            )
+        bloque_estado = construir_bloque_estado(page, factura)
+        if bloque_estado is not None:
+            bloques.append(bloque_estado)
 
         bloques.append(
             ft.ResponsiveRow(
@@ -377,34 +332,9 @@ def vista_facturas_detalle(page: ft.Page) -> ft.View:
             )
 
         if tiene_permiso_reenviar and _puede_reenviar(factura):
-            boton_reenviar = ft.Button(content="Reenviar factura")
-
-            async def al_reenviar(e: ft.Event[ft.Button]) -> None:
-                boton_reenviar.disabled = True
-                boton_reenviar.content = "Reenviando..."
-                page.update()
-
-                resultado = await reenviar_factura(factura.id)
-                error, info = mensajes_tras_reenvio(resultado)
-
-                if isinstance(resultado, ApiFallo):
-                    boton_reenviar.disabled = False
-                    boton_reenviar.content = "Reenviar factura"
-                    texto_info.visible = False
-                    texto_error.value = error
-                    texto_error.visible = True
-                    page.update()
-                    return
-
-                texto_error.visible = False
-                await cargar()
-                # Se fija después de recargar para que el mensaje sobreviva.
-                texto_info.value = info or ""
-                texto_info.visible = info is not None
-                page.update()
-
-            boton_reenviar.on_click = al_reenviar
-            botones_acciones.append(boton_reenviar)
+            botones_acciones.append(
+                construir_boton_reenviar(page, factura, cargar, mostrar_error)
+            )
 
         if _puede_emitir_nota_credito_o_debito(factura):
             if tiene_permiso(perfil, FACTURA_CREAR):
@@ -444,7 +374,6 @@ def vista_facturas_detalle(page: ft.Page) -> ft.View:
             ),
             texto_estado,
             texto_error,
-            texto_info,
             contenedor_encabezado,
             contenedor_contenido,
         ],

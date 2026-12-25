@@ -1,11 +1,11 @@
 import pytest
 
-from api.cliente import ApiExito, ApiFallo
+from api.cliente import ApiFallo
 from api.errores import ErrorApi
 from api.facturas import FacturaDetalle, _factura_detalle_desde
 from diseno import tokens
 from ui.componentes.sello_estado import construir_sello_estado
-from ui.paginas.facturas.detalle import _puede_reenviar, mensajes_tras_reenvio
+from ui.paginas.facturas.detalle import _puede_reenviar
 
 
 def _datos(**extra):
@@ -75,25 +75,3 @@ async def test_reenviar_409_devuelve_fallo_con_mensaje(monkeypatch):
     assert isinstance(resultado, ApiFallo)
     assert resultado.error.status == 409
     assert resultado.error.mensaje == "Reenvío en curso."
-
-
-def test_mensajes_409_muestra_mensaje_del_backend():
-    r = ApiFallo(error=ErrorApi(mensaje="No reenviable.", status=409))
-    assert mensajes_tras_reenvio(r) == ("No reenviable.", None)
-
-
-def test_mensajes_exito_con_estado_error_muestra_mensaje_respuesta():
-    r = ApiExito(datos=_factura(estado="ERROR", mensajeRespuesta="Hacienda no responde"))
-    assert mensajes_tras_reenvio(r) == (None, "Hacienda no responde")
-
-
-def test_mensajes_exito_con_estado_error_sin_mensaje_usa_respaldo():
-    r = ApiExito(datos=_factura(estado="ERROR"))
-    error, info = mensajes_tras_reenvio(r)
-    assert error is None and info
-
-
-@pytest.mark.parametrize("estado", ["ACEPTADO", "RECHAZADO", "ENVIADO"])
-def test_mensajes_exito_otro_estado_sin_textos(estado):
-    r = ApiExito(datos=_factura(estado=estado, mensajeRespuesta="x"))
-    assert mensajes_tras_reenvio(r) == (None, None)

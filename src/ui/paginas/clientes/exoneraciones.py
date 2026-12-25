@@ -17,16 +17,21 @@ from api.clientes import (
     desactivar_exoneracion,
     listar_exoneraciones,
 )
+from api.perfil import perfil_actual
+from api.permisos import CLIENTE_EDITAR, tiene_permiso
 from diseno import tokens
 from ui.componentes.badge import construir_badge
+from ui.componentes.permisos import condicionar
 from ui.componentes.shell_protegido import construir_vista_protegida
 
 
 def _fila_exoneracion(
-    ex: ClienteExoneracion, al_desactivar: Callable[[ClienteExoneracion], None]
+    ex: ClienteExoneracion,
+    al_desactivar: Callable[[ClienteExoneracion], None],
+    puede_editar: bool = True,
 ) -> ft.Container:
     acciones = []
-    if ex.activo:
+    if ex.activo and puede_editar:
         acciones.append(
             ft.TextButton(
                 content="Desactivar", on_click=lambda e: al_desactivar(ex)
@@ -195,6 +200,7 @@ def vista_clientes_exoneraciones(page: ft.Page) -> ft.View:
             resultado = await listar_exoneraciones(
                 id_cliente, solo_vigentes=interruptor_vigentes.value
             )
+            perfil = await perfil_actual()
         except SesionExpirada:
             page.navigate(rutas.LOGIN)
             return
@@ -212,7 +218,10 @@ def vista_clientes_exoneraciones(page: ft.Page) -> ft.View:
             texto_vacio.visible = True
         else:
             lista_exoneraciones.controls = [
-                _fila_exoneracion(ex, al_pedir_desactivar) for ex in exoneraciones
+                _fila_exoneracion(
+                    ex, al_pedir_desactivar, tiene_permiso(perfil, CLIENTE_EDITAR)
+                )
+                for ex in exoneraciones
             ]
         page.update()
 
@@ -352,6 +361,29 @@ def vista_clientes_exoneraciones(page: ft.Page) -> ft.View:
 
     page.run_task(cargar_lista)
 
+    # crear exoneración exige cliente.editar (no hay permiso propio)
+    seccion_nueva = ft.Column(
+        visible=False,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        spacing=16,
+        controls=[
+            ft.Divider(),
+            ft.Text("Nueva exoneración", theme_style=ft.TextThemeStyle.TITLE_MEDIUM),
+            campo_tipo_documento,
+            campo_numero_documento,
+            campo_nombre_institucion,
+            campo_numero_articulo,
+            campo_inciso,
+            campo_nombre_institucion_otros,
+            fila_fecha_emision,
+            fila_fecha_vencimiento,
+            campo_porcentaje,
+            texto_error_form,
+            boton_crear,
+        ],
+    )
+    condicionar(page, (seccion_nueva, CLIENTE_EDITAR))
+
     contenido_pagina = ft.Column(
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         spacing=16,
@@ -373,19 +405,7 @@ def vista_clientes_exoneraciones(page: ft.Page) -> ft.View:
             texto_error,
             texto_vacio,
             lista_exoneraciones,
-            ft.Divider(),
-            ft.Text("Nueva exoneración", theme_style=ft.TextThemeStyle.TITLE_MEDIUM),
-            campo_tipo_documento,
-            campo_numero_documento,
-            campo_nombre_institucion,
-            campo_numero_articulo,
-            campo_inciso,
-            campo_nombre_institucion_otros,
-            fila_fecha_emision,
-            fila_fecha_vencimiento,
-            campo_porcentaje,
-            texto_error_form,
-            boton_crear,
+            seccion_nueva,
         ],
     )
 

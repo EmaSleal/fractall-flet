@@ -12,9 +12,12 @@ from api.productos import (
     alternar_activo,
     obtener_producto,
 )
+from api.perfil import perfil_actual
+from api.permisos import PRODUCTO_DESACTIVAR, PRODUCTO_EDITAR, tiene_permiso
 from api.unidades_medida import listar_unidades_medida
 from diseno import tokens
 from ui.componentes.badge import construir_badge
+from ui.componentes.permisos import texto_sin_permiso
 from ui.componentes.shell_protegido import construir_vista_protegida
 from ui.paginas.productos.formulario import construir_formulario_producto
 
@@ -37,8 +40,8 @@ def vista_productos_detalle(page: ft.Page) -> ft.View:
             return
 
         try:
-            resultado_producto, resultado_unidades = await asyncio.gather(
-                obtener_producto(id_producto), listar_unidades_medida()
+            resultado_producto, resultado_unidades, perfil = await asyncio.gather(
+                obtener_producto(id_producto), listar_unidades_medida(), perfil_actual()
             )
         except SesionExpirada:
             page.navigate(rutas.LOGIN)
@@ -85,6 +88,11 @@ def vista_productos_detalle(page: ft.Page) -> ft.View:
             await cargar()
 
         boton_alternar.on_click = al_alternar
+        # PATCH producto exige producto.editar, y producto.desactivar si activo=false
+        puede_editar = tiene_permiso(perfil, PRODUCTO_EDITAR)
+        boton_alternar.visible = puede_editar and (
+            tiene_permiso(perfil, PRODUCTO_DESACTIVAR) if producto.activo else True
+        )
 
         contenedor_encabezado.controls = [
             ft.Text(producto.descripcion, theme_style=ft.TextThemeStyle.HEADLINE_LARGE),
@@ -105,10 +113,13 @@ def vista_productos_detalle(page: ft.Page) -> ft.View:
         async def guardar(datos: DatosProducto):
             return await actualizar_producto(id_producto, datos)
 
-        formulario = construir_formulario_producto(
-            page, producto, unidades, guardar, al_exito, texto_boton="Guardar cambios"
-        )
-        contenedor_formulario.controls = [formulario]
+        if puede_editar:
+            contenido_formulario: ft.Control = construir_formulario_producto(
+                page, producto, unidades, guardar, al_exito, texto_boton="Guardar cambios"
+            )
+        else:
+            contenido_formulario = texto_sin_permiso("No tiene permiso para editar productos.")
+        contenedor_formulario.controls = [contenido_formulario]
         contenedor_formulario.visible = True
         page.update()
 

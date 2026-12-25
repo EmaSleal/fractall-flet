@@ -4,6 +4,8 @@ import rutas
 from api.clientes import Cliente, listar_clientes
 from catalogos import label_tipo_identificacion
 from diseno import tokens
+from api.permisos import CLIENTE_CREAR
+from ui.componentes.permisos import condicionar
 from ui.componentes.paginacion import calcular_limite_pagina, construir_lista_paginada
 from ui.componentes.shell_protegido import construir_vista_protegida
 
@@ -54,16 +56,18 @@ def vista_clientes(page: ft.Page) -> ft.View:
         label="Buscar por nombre o identificación",
         prefix_icon=ft.Icons.SEARCH,
     )
+    boton_agregar_primero = ft.Button(
+        content="Agregar el primero",
+        visible=False,
+        on_click=lambda e: page.navigate(rutas.CLIENTES_NUEVO),
+    )
     texto_vacio = ft.Column(
         visible=False,
         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
         spacing=8,
         controls=[
             ft.Text("Aún no tiene clientes registrados", theme_style=ft.TextThemeStyle.BODY_MEDIUM),
-            ft.Button(
-                content="Agregar el primero",
-                on_click=lambda e: page.navigate(rutas.CLIENTES_NUEVO),
-            ),
+            boton_agregar_primero,
         ],
     )
 
@@ -81,6 +85,13 @@ def vista_clientes(page: ft.Page) -> ft.View:
 
     campo_busqueda.on_submit = lista.recargar_desde_cero
 
+    boton_nuevo = ft.Button(
+        content="+ Nuevo",
+        visible=False,
+        on_click=lambda e: page.navigate(rutas.CLIENTES_NUEVO),
+    )
+    condicionar(page, (boton_nuevo, CLIENTE_CREAR), (boton_agregar_primero, CLIENTE_CREAR))
+
     contenido_pagina = ft.Column(
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         spacing=16,
@@ -89,10 +100,7 @@ def vista_clientes(page: ft.Page) -> ft.View:
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                 controls=[
                     ft.Text("Clientes", theme_style=ft.TextThemeStyle.HEADLINE_LARGE),
-                    ft.Button(
-                        content="+ Nuevo",
-                        on_click=lambda e: page.navigate(rutas.CLIENTES_NUEVO),
-                    ),
+                    boton_nuevo,
                 ],
             ),
             ft.Row(

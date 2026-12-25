@@ -49,7 +49,15 @@ async def obtener_token_refresco() -> Optional[str]:
     return await _requerir_almacen().get(_CLAVE_REFRESCO)
 
 
+def _invalidar_perfil() -> None:
+    # import diferido: perfil importa cliente_autenticado, que importa sesion
+    from .perfil import invalidar_perfil
+
+    invalidar_perfil()
+
+
 async def guardar_empresa_activa(empresa_id: str) -> None:
+    _invalidar_perfil()
     await _requerir_almacen().set(_CLAVE_EMPRESA, empresa_id)
 
 
@@ -62,4 +70,5 @@ async def hay_sesion_activa() -> bool:
 
 
 async def cerrar_sesion() -> None:
+    _invalidar_perfil()
     await _requerir_almacen().clear()

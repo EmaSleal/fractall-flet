@@ -8,6 +8,9 @@ from estado_factura import ErrorWizard
 
 
 def parsear_error_servidor_tiquete(status: int, mensaje: str) -> ErrorWizard:
+    if status == 403:
+        # sin permiso (ADR-067): no es un error de campo, se queda en la confirmación
+        return ErrorWizard(paso=3, campo=None, mensaje=mensaje)
     if status == 404:
         return ErrorWizard(
             paso=1,

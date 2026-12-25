@@ -4,8 +4,11 @@ import router_query
 import rutas
 from api.cliente import ApiFallo
 from api.cliente_autenticado import SesionExpirada
+from api.perfil import perfil_actual
+from api.permisos import CLIENTE_EDITAR, tiene_permiso
 from api.clientes import DatosCliente, actualizar_cliente, obtener_cliente
 from diseno import tokens
+from ui.componentes.permisos import texto_sin_permiso
 from ui.componentes.shell_protegido import construir_vista_protegida
 from ui.paginas.clientes.formulario import construir_formulario_cliente
 
@@ -28,6 +31,7 @@ def vista_clientes_detalle(page: ft.Page) -> ft.View:
 
         try:
             resultado = await obtener_cliente(id_cliente)
+            perfil = await perfil_actual()
         except SesionExpirada:
             page.navigate(rutas.LOGIN)
             return
@@ -54,10 +58,13 @@ def vista_clientes_detalle(page: ft.Page) -> ft.View:
         async def guardar(datos: DatosCliente):
             return await actualizar_cliente(id_cliente, datos)
 
-        formulario = construir_formulario_cliente(
-            page, cliente, guardar, al_exito, texto_boton="Guardar cambios"
-        )
-        contenedor_formulario.controls = [formulario]
+        if tiene_permiso(perfil, CLIENTE_EDITAR):
+            contenido_formulario: ft.Control = construir_formulario_cliente(
+                page, cliente, guardar, al_exito, texto_boton="Guardar cambios"
+            )
+        else:
+            contenido_formulario = texto_sin_permiso("No tiene permiso para editar clientes.")
+        contenedor_formulario.controls = [contenido_formulario]
         contenedor_formulario.visible = True
         page.update()
 

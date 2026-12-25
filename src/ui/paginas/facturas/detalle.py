@@ -17,7 +17,8 @@ from api.facturas import (
     obtener_factura,
     reenviar_factura,
 )
-from api.perfil import obtener_perfil
+from api.perfil import PerfilUsuario, obtener_perfil
+from api.permisos import FACTURA_ANULAR, FACTURA_CREAR, FACTURA_REENVIAR, tiene_permiso
 from diseno import tokens
 from ui.componentes.sello_estado import construir_sello_estado
 from ui.componentes.shell_protegido import construir_vista_protegida
@@ -92,13 +93,8 @@ def vista_facturas_detalle(page: ft.Page) -> ft.View:
             page.update()
             return
 
-        permisos = (
-            []
-            if isinstance(resultado_perfil, ApiFallo)
-            else resultado_perfil.datos.permisos
-        )
-        tiene_permiso_reenviar = "factura.reenviar" in permisos
-        _armar_contenido(factura, tiene_permiso_reenviar)
+        perfil = None if isinstance(resultado_perfil, ApiFallo) else resultado_perfil.datos
+        _armar_contenido(factura, perfil)
 
         factura_final = await polling_estado.esperar_estado_final(
             consultar=lambda: obtener_factura(id_factura),
@@ -106,9 +102,10 @@ def vista_facturas_detalle(page: ft.Page) -> ft.View:
             extraer_estado=lambda f: f.estado,
         )
         if factura_final is not None:
-            _armar_contenido(factura_final, tiene_permiso_reenviar)
+            _armar_contenido(factura_final, perfil)
 
-    def _armar_contenido(factura: FacturaDetalle, tiene_permiso_reenviar: bool) -> None:
+    def _armar_contenido(factura: FacturaDetalle, perfil: Optional[PerfilUsuario]) -> None:
+        tiene_permiso_reenviar = tiene_permiso(perfil, FACTURA_REENVIAR)
         contenedor_encabezado.controls = [
             ft.Row(
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
@@ -410,22 +407,24 @@ def vista_facturas_detalle(page: ft.Page) -> ft.View:
             botones_acciones.append(boton_reenviar)
 
         if _puede_emitir_nota_credito_o_debito(factura):
-            botones_acciones.append(
-                ft.Button(
-                    content="Nota de débito",
-                    on_click=lambda e: page.navigate(
-                        rutas.FACTURAS_NOTA_DEBITO_NUEVA, factura_id=factura.id
-                    ),
+            if tiene_permiso(perfil, FACTURA_CREAR):
+                botones_acciones.append(
+                    ft.Button(
+                        content="Nota de débito",
+                        on_click=lambda e: page.navigate(
+                            rutas.FACTURAS_NOTA_DEBITO_NUEVA, factura_id=factura.id
+                        ),
+                    )
                 )
-            )
-            botones_acciones.append(
-                ft.Button(
-                    content="Nota de crédito",
-                    on_click=lambda e: page.navigate(
-                        rutas.FACTURAS_NOTA_CREDITO_NUEVA, factura_id=factura.id
-                    ),
+            if tiene_permiso(perfil, FACTURA_ANULAR):
+                botones_acciones.append(
+                    ft.Button(
+                        content="Nota de crédito",
+                        on_click=lambda e: page.navigate(
+                            rutas.FACTURAS_NOTA_CREDITO_NUEVA, factura_id=factura.id
+                        ),
+                    )
                 )
-            )
 
         bloques.append(ft.Row(wrap=True, spacing=8, controls=botones_acciones))
 

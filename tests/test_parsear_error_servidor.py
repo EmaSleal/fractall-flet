@@ -52,3 +52,12 @@ def test_orden_de_prioridad_cliente_antes_que_condicion_venta():
     # el mensaje contiene ambas substrings; "cliente" gana por ir primero
     error = parsear_error_servidor(400, "clienteId y condicionVenta inválidos")
     assert error.campo == "cliente_id"
+
+
+def test_403_se_queda_en_confirmacion_con_el_mensaje_del_backend():
+    from parsear_error_servidor import parsear_error_servidor
+
+    error = parsear_error_servidor(403, "No tienes permiso para realizar esta acción.")
+    assert error.paso == 4
+    assert error.campo is None
+    assert error.mensaje == "No tienes permiso para realizar esta acción."

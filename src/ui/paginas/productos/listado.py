@@ -3,8 +3,10 @@ import flet as ft
 import formato
 import rutas
 from api.productos import Producto, listar_productos
+from api.permisos import PRODUCTO_CREAR
 from diseno import tokens
 from ui.componentes.paginacion import calcular_limite_pagina, construir_lista_paginada
+from ui.componentes.permisos import condicionar
 from ui.componentes.shell_protegido import construir_vista_protegida
 
 
@@ -53,6 +55,11 @@ def _fila_producto(producto: Producto, page: ft.Page) -> ft.Container:
 def vista_productos(page: ft.Page) -> ft.View:
     limite_pagina = calcular_limite_pagina(page)
 
+    boton_agregar_primero = ft.Button(
+        content="Agregar el primero",
+        visible=False,
+        on_click=lambda e: page.navigate(rutas.PRODUCTOS_NUEVO),
+    )
     texto_vacio = ft.Column(
         visible=False,
         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
@@ -62,10 +69,7 @@ def vista_productos(page: ft.Page) -> ft.View:
                 "Aún no tiene productos registrados",
                 theme_style=ft.TextThemeStyle.BODY_MEDIUM,
             ),
-            ft.Button(
-                content="Agregar el primero",
-                on_click=lambda e: page.navigate(rutas.PRODUCTOS_NUEVO),
-            ),
+            boton_agregar_primero,
         ],
     )
 
@@ -95,6 +99,13 @@ def vista_productos(page: ft.Page) -> ft.View:
 
     interruptor_activos.on_change = lista.recargar_desde_cero
 
+    boton_nuevo = ft.Button(
+        content="+ Nuevo",
+        visible=False,
+        on_click=lambda e: page.navigate(rutas.PRODUCTOS_NUEVO),
+    )
+    condicionar(page, (boton_nuevo, PRODUCTO_CREAR), (boton_agregar_primero, PRODUCTO_CREAR))
+
     contenido_pagina = ft.Column(
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         spacing=16,
@@ -103,10 +114,7 @@ def vista_productos(page: ft.Page) -> ft.View:
                 alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                 controls=[
                     ft.Text("Productos", theme_style=ft.TextThemeStyle.HEADLINE_LARGE),
-                    ft.Button(
-                        content="+ Nuevo",
-                        on_click=lambda e: page.navigate(rutas.PRODUCTOS_NUEVO),
-                    ),
+                    boton_nuevo,
                 ],
             ),
             interruptor_activos,

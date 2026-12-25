@@ -9,18 +9,40 @@ from api.auth import cambiar_tenant
 from api.cliente import ApiFallo
 from api.cliente_autenticado import SesionExpirada
 from api.cliente_autenticado import cerrar_sesion as cerrar_sesion_api
-from api.perfil import PerfilUsuario, obtener_mis_empresas, obtener_perfil
+from api import permisos
+from api.perfil import (
+    PerfilUsuario,
+    invalidar_perfil,
+    obtener_mis_empresas,
+    obtener_perfil,
+    perfil_en_cache,
+)
 from diseno import tokens
+from ui.componentes.permisos import (
+    MENSAJE_SECCION_SIN_PERMISO,
+    REQUISITO_RUTA,
+    texto_sin_permiso,
+)
 from ui.componentes.resize import registrar_oyente_resize
 
 ANCHO_SIDEBAR = 224.0
 
+# Cada sección se muestra solo con su permiso de lectura (mismo criterio que
+# la web). Reportes y Usuarios no existen en Flet.
 _ITEMS_NAV = [
-    (rutas.FACTURAS, "Facturas", ft.Icons.RECEIPT_LONG),
-    (rutas.CLIENTES, "Clientes", ft.Icons.PEOPLE),
-    (rutas.PRODUCTOS, "Productos", ft.Icons.INVENTORY_2),
-    (rutas.EMPRESA, "Empresa", ft.Icons.BUSINESS),
+    (rutas.FACTURAS, "Facturas", ft.Icons.RECEIPT_LONG, permisos.FACTURA_VER),
+    (rutas.CLIENTES, "Clientes", ft.Icons.PEOPLE, permisos.CLIENTE_VER),
+    (rutas.PRODUCTOS, "Productos", ft.Icons.INVENTORY_2, permisos.PRODUCTO_VER),
+    (rutas.EMPRESA, "Empresa", ft.Icons.BUSINESS, permisos.EMPRESA_VER),
 ]
+
+
+def items_nav_visibles(perfil: PerfilUsuario | None) -> list[tuple[str, str, str]]:
+    return [
+        (ruta, etiqueta, icono)
+        for ruta, etiqueta, icono, requisito in _ITEMS_NAV
+        if permisos.cumple(perfil, requisito)
+    ]
 
 
 def _es_movil(page: ft.Page) -> bool:
@@ -60,11 +82,14 @@ def _item_nav(
 
 
 def _construir_items_nav(
-    page: ft.Page, ruta_activa: str, cerrar_drawer: bool = False
+    page: ft.Page,
+    ruta_activa: str,
+    cerrar_drawer: bool = False,
+    perfil: PerfilUsuario | None = None,
 ) -> list[ft.Container]:
     return [
         _item_nav(page, ruta_activa, ruta, etiqueta, icono, cerrar_drawer)
-        for ruta, etiqueta, icono in _ITEMS_NAV
+        for ruta, etiqueta, icono in items_nav_visibles(perfil)
     ]
 
 
@@ -80,7 +105,9 @@ def _construir_encabezado_marca() -> ft.Container:
     )
 
 
-def _construir_sidebar(page: ft.Page, ruta_activa: str, pie: ft.Control) -> ft.Container:
+def _construir_sidebar(
+    page: ft.Page, ruta_activa: str, pie: ft.Control, columna_nav: ft.Column
+) -> ft.Container:
     return ft.Container(
         width=ANCHO_SIDEBAR,
         bgcolor=tokens.LINO,
@@ -90,9 +117,7 @@ def _construir_sidebar(page: ft.Page, ruta_activa: str, pie: ft.Control) -> ft.C
                 _construir_encabezado_marca(),
                 ft.Container(
                     padding=ft.Padding.symmetric(horizontal=8, vertical=16),
-                    content=ft.Column(
-                        spacing=4, controls=_construir_items_nav(page, ruta_activa)
-                    ),
+                    content=columna_nav,
                 ),
                 pie,
             ],
@@ -122,7 +147,9 @@ def _construir_encabezado_drawer(page: ft.Page) -> ft.Container:
     )
 
 
-def _construir_drawer(page: ft.Page, ruta_activa: str, pie: ft.Control) -> ft.NavigationDrawer:
+def _construir_drawer(
+    page: ft.Page, ruta_activa: str, pie: ft.Control, columna_nav: ft.Column
+) -> ft.NavigationDrawer:
     """Reemplaza al sidebar fijo en pantallas angostas (celular) — se abre
     desde el botón hamburguesa del topbar. El sidebar fijo del frontend
     (w-56, sin comportamiento responsive) no tiene equivalente móvil que
@@ -133,10 +160,7 @@ def _construir_drawer(page: ft.Page, ruta_activa: str, pie: ft.Control) -> ft.Na
             _construir_encabezado_drawer(page),
             ft.Container(
                 padding=ft.Padding.symmetric(horizontal=8, vertical=16),
-                content=ft.Column(
-                    spacing=4,
-                    controls=_construir_items_nav(page, ruta_activa, cerrar_drawer=True),
-                ),
+                content=columna_nav,
             ),
             pie,
         ],
@@ -167,6 +191,7 @@ def _construir_selector_empresa(
         refresh_actual = await sesion.obtener_token_refresco()
         await sesion.guardar_tokens(resultado.datos.access_token, refresh_actual or "")
         await sesion.guardar_empresa_activa(resultado.datos.empresa_id)
+        invalidar_perfil()
         # recarga la vista actual para reflejar los datos de la nueva empresa
         page.navigate(page.route)
 
@@ -213,6 +238,7 @@ def _construir_topbar(
 
     async def al_cerrar_sesion(e: ft.Event[ft.PopupMenuItem]) -> None:
         await cerrar_sesion_api()
+        invalidar_perfil()
         page.navigate(rutas.LOGIN)
 
     contenido_perfil: ft.Control = (
@@ -272,7 +298,9 @@ class _Shell:
     drawer: ft.NavigationDrawer
 
 
-def _construir_shell(page: ft.Page, ruta_activa: str, contenido_pagina: ft.Control) -> _Shell:
+def _construir_shell(
+    page: ft.Page, ruta_activa: str, contenido_pagina: ft.Control, route_actual: str
+) -> _Shell:
     """Arma sidebar + topbar + contenido + drawer. A diferencia del frontend
     (que carga perfil/empresas una sola vez en el layout server-side y las
     comparte vía Context), acá el shell hace su propia carga liviana en
@@ -286,8 +314,23 @@ def _construir_shell(page: ft.Page, ruta_activa: str, contenido_pagina: ft.Contr
     sidebar."""
     pie_sidebar = _construir_pie_selector()
     pie_drawer = _construir_pie_selector()
-    sidebar = _construir_sidebar(page, ruta_activa, pie_sidebar)
-    drawer = _construir_drawer(page, ruta_activa, pie_drawer)
+    # Se muestra con el perfil cacheado si ya hay uno; si no, queda vacía
+    # hasta que cargar_cuenta() traiga el perfil.
+    perfil_inicial = perfil_en_cache()
+    columna_nav_sidebar = ft.Column(
+        spacing=4, controls=_construir_items_nav(page, ruta_activa, perfil=perfil_inicial)
+    )
+    columna_nav_drawer = ft.Column(
+        spacing=4,
+        controls=_construir_items_nav(
+            page, ruta_activa, cerrar_drawer=True, perfil=perfil_inicial
+        ),
+    )
+    sidebar = _construir_sidebar(page, ruta_activa, pie_sidebar, columna_nav_sidebar)
+    drawer = _construir_drawer(page, ruta_activa, pie_drawer, columna_nav_drawer)
+    columna_contenido = ft.Column(
+        scroll=ft.ScrollMode.AUTO, expand=True, controls=[contenido_pagina]
+    )
     boton_hamburguesa = ft.IconButton(
         icon=ft.Icons.MENU,
         tooltip="Menú",
@@ -308,6 +351,16 @@ def _construir_shell(page: ft.Page, ruta_activa: str, contenido_pagina: ft.Contr
         nuevo_topbar = _construir_topbar(page, perfil, boton_hamburguesa, _es_movil(page))
         contenedor_topbar.content = nuevo_topbar.content
         contenedor_topbar.padding = nuevo_topbar.padding
+
+        columna_nav_sidebar.controls = _construir_items_nav(page, ruta_activa, perfil=perfil)
+        columna_nav_drawer.controls = _construir_items_nav(
+            page, ruta_activa, cerrar_drawer=True, perfil=perfil
+        )
+
+        # acceso directo a una ruta sin el permiso: se reemplaza el contenido
+        requisito = REQUISITO_RUTA.get(route_actual)
+        if requisito is not None and not permisos.cumple(perfil, requisito):
+            columna_contenido.controls = [texto_sin_permiso(MENSAJE_SECCION_SIN_PERMISO)]
 
         pie_sidebar.content = _construir_selector_empresa(page, perfil, empresas)
         pie_drawer.content = _construir_selector_empresa(
@@ -362,11 +415,7 @@ def _construir_shell(page: ft.Page, ruta_activa: str, contenido_pagina: ft.Contr
                     ft.Container(
                         expand=True,
                         padding=24,
-                        content=ft.Column(
-                            scroll=ft.ScrollMode.AUTO,
-                            expand=True,
-                            controls=[contenido_pagina],
-                        ),
+                        content=columna_contenido,
                     ),
                 ],
             ),
@@ -386,7 +435,7 @@ def construir_vista_protegida(
     a nivel de `View`, porque `ft.View.drawer` solo tiene efecto si se pasa
     en la construcción de la vista — no se puede "inyectar" desde un control
     hijo después."""
-    shell = _construir_shell(page, ruta_activa, contenido_pagina)
+    shell = _construir_shell(page, ruta_activa, contenido_pagina, route)
     return ft.View(
         route=route,
         drawer=shell.drawer,

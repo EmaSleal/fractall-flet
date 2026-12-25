@@ -32,7 +32,21 @@ class ApiFallo:
     error: ErrorApi
 
 
+@dataclass
+class ApiSinPermiso(ApiFallo):
+    """403 del backend (ADR-067: falta el permiso del catálogo). Es un
+    ApiFallo, así que los llamadores existentes que chequean ApiFallo siguen
+    funcionando; las vistas pueden distinguirlo con isinstance."""
+
+
 ApiResultado = Union[ApiExito[T], ApiFallo]
+
+
+def _fallo_desde_respuesta(status: int, cuerpo_error: Any) -> ApiFallo:
+    error = normalizar_error(status, cuerpo_error)
+    if status == 403:
+        return ApiSinPermiso(error=error)
+    return ApiFallo(error=error)
 
 
 async def peticion(
@@ -65,7 +79,7 @@ async def peticion(
             cuerpo_error = respuesta.json()
         except ValueError:
             cuerpo_error = None
-        return ApiFallo(error=normalizar_error(respuesta.status_code, cuerpo_error))
+        return _fallo_desde_respuesta(respuesta.status_code, cuerpo_error)
 
     if not respuesta.content:
         return ApiExito(datos=None)
@@ -92,7 +106,7 @@ async def peticion_binaria(
             cuerpo_error = respuesta.json()
         except ValueError:
             cuerpo_error = None
-        return ApiFallo(error=normalizar_error(respuesta.status_code, cuerpo_error))
+        return _fallo_desde_respuesta(respuesta.status_code, cuerpo_error)
 
     disposicion = respuesta.headers.get("content-disposition")
     coincidencia = (

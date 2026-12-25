@@ -16,9 +16,19 @@ from api.empresa import (
     configurar_credenciales_hacienda,
     obtener_empresa,
 )
+from api.perfil import perfil_actual
+from api.permisos import (
+    CLIENTE_CREAR,
+    CLIENTE_VER,
+    EMPRESA_AMBIENTE,
+    EMPRESA_CERTIFICADO,
+    EMPRESA_EDITAR,
+    cumple,
+)
 from diseno import tokens
 from ui.componentes.badge import construir_badge
 from ui.componentes.bloque_ubicacion import construir_bloque_ubicacion
+from ui.componentes.permisos import texto_sin_permiso
 from ui.componentes.shell_protegido import construir_vista_protegida
 
 _COLOR_POR_CATEGORIA = {
@@ -130,9 +140,16 @@ def vista_empresa(page: ft.Page) -> ft.View:
         content="Elegir archivo .p12", on_click=al_elegir_archivo
     )
 
+    # Permisos del perfil (ADR-067): cada acción de escritura exige el suyo.
+    estado_permisos: dict = {"perfil": None}
+
+    def permitido(requisito) -> bool:
+        return cumple(estado_permisos["perfil"], requisito)
+
     async def cargar() -> None:
         try:
             resultado = await obtener_empresa()
+            estado_permisos["perfil"] = await perfil_actual()
         except SesionExpirada:
             page.navigate(rutas.LOGIN)
             return
@@ -176,11 +193,18 @@ def vista_empresa(page: ft.Page) -> ft.View:
         contenedor_encabezado.visible = True
 
         oculto = empresa.status in catalogos.ESTADOS_ADMINISTRATIVOS
+        # los datos fiscales quedan en lectura si falta editar_configuracion
+        boton_guardar_fiscales.visible = permitido(EMPRESA_EDITAR)
+        boton_buscar_hacienda.visible = permitido((CLIENTE_CREAR, CLIENTE_VER))
         secciones = [_seccion_datos_fiscales()]
         if not oculto:
-            secciones.append(_seccion_ambiente())
-            secciones.append(_seccion_credenciales())
-            secciones.append(_seccion_certificado())
+            if permitido(EMPRESA_AMBIENTE):
+                secciones.append(_seccion_ambiente())
+            if permitido(EMPRESA_CERTIFICADO):
+                secciones.append(_seccion_credenciales())
+                secciones.append(_seccion_certificado())
+        if not permitido(EMPRESA_EDITAR):
+            secciones.append(texto_sin_permiso("No tiene permiso para editar la configuración."))
         contenedor_secciones.controls = secciones
         contenedor_secciones.visible = True
         page.update()

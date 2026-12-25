@@ -9,6 +9,8 @@ from api.facturas import FacturaResumen, listar_facturas
 from diseno import tokens
 from ui.componentes.paginacion import calcular_limite_pagina, construir_lista_paginada
 from ui.componentes.sello_estado import construir_sello_estado
+from api.permisos import FACTURA_CREAR
+from ui.componentes.permisos import condicionar
 from ui.componentes.shell_protegido import construir_vista_protegida
 
 
@@ -147,6 +149,20 @@ def vista_facturas(page: ft.Page) -> ft.View:
         on_click=lambda e: page.run_task(lista.recargar_desde_cero),
     )
 
+    boton_nuevo_tiquete = ft.TextButton(
+        content="+ Nuevo tiquete",
+        visible=False,
+        on_click=lambda e: page.navigate(rutas.FACTURAS_TIQUETES_NUEVA),
+    )
+    boton_nueva_factura = ft.Button(
+        content="+ Nueva factura",
+        visible=False,
+        on_click=lambda e: page.navigate(rutas.FACTURAS_NUEVA),
+    )
+    condicionar(
+        page, (boton_nuevo_tiquete, FACTURA_CREAR), (boton_nueva_factura, FACTURA_CREAR)
+    )
+
     contenido_pagina = ft.Column(
         horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
         spacing=16,
@@ -159,16 +175,8 @@ def vista_facturas(page: ft.Page) -> ft.View:
                     ft.Row(
                         spacing=8,
                         controls=[
-                            ft.TextButton(
-                                content="+ Nuevo tiquete",
-                                on_click=lambda e: page.navigate(
-                                    rutas.FACTURAS_TIQUETES_NUEVA
-                                ),
-                            ),
-                            ft.Button(
-                                content="+ Nueva factura",
-                                on_click=lambda e: page.navigate(rutas.FACTURAS_NUEVA),
-                            ),
+                            boton_nuevo_tiquete,
+                            boton_nueva_factura,
                         ]
                     ),
                 ],
